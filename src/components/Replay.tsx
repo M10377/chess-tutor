@@ -6,6 +6,7 @@ import { formatEval, type MoveLabel } from '../lib/review'
 import { REVIEW_DEPTH, uciToSan, useReview } from '../lib/useReview'
 import { keyMoments, keyMomentSide, type KeyMoment } from '../lib/keyMoments'
 import { gameKey } from '../lib/store'
+import { loadSettings, saveSettings, type Settings } from '../lib/settings'
 import { isSolving, useRetry } from '../lib/useRetry'
 import { gameSummaryQuestion, moveQuestion } from '../lib/tutor'
 import { AskClaude } from './AskClaude'
@@ -13,6 +14,7 @@ import { EvalBar } from './EvalBar'
 import { EvalGraph } from './EvalGraph'
 import { KeyMoments } from './KeyMoments'
 import { RetryPanel } from './Retry'
+import { SettingsButton } from './Settings'
 
 const PLURAL = { inaccuracy: 'Inaccuracies', mistake: 'Mistakes', miss: 'Misses', blunder: 'Blunders' } as const
 const SYMBOL: Partial<Record<MoveLabel, string>> = { inaccuracy: '?!', mistake: '?', miss: '\u2717', blunder: '??' }
@@ -43,6 +45,11 @@ export function Replay({ game, pgn, username, meta, orientation: initialOrientat
   const movesRef = useRef<HTMLDivElement | null>(null)
   const { review, progress, error, start, lines, requestLines } = useReview(game, pgn, username, meta)
   const key = useMemo(() => gameKey(game), [game])
+  const [settings, setSettings] = useState<Settings>(loadSettings)
+  const changeSettings = useCallback((s: Settings) => {
+    setSettings(s)
+    saveSettings(s)
+  }, [])
   const retry = useRetry({ game, review, gameKey: key, lines, requestLines })
   const { leave: leaveRetry, begin: beginRetry } = retry
   const retrying = retry.moment !== null
@@ -66,9 +73,9 @@ export function Replay({ game, pgn, username, meta, orientation: initialOrientat
     (m: KeyMoment) => {
       setPlyClamped(m.ply - 1)
       setOrientation(m.color === 'w' ? 'white' : 'black')
-      beginRetry(m)
+      beginRetry(m, settings.hints === 'answer')
     },
-    [setPlyClamped, beginRetry],
+    [setPlyClamped, beginRetry, settings.hints],
   )
   const nextMoment = retry.moment ? moments[moments.findIndex((m) => m.ply === retry.moment?.ply) + 1] : undefined
 
@@ -183,7 +190,10 @@ export function Replay({ game, pgn, username, meta, orientation: initialOrientat
         </div>
       </div>
       <div className="side-col">
-        <button className="link" onClick={onBack}>← Back to games</button>
+        <div className="side-top">
+          <button className="link" onClick={onBack}>← Back to games</button>
+          <SettingsButton settings={settings} onChange={changeSettings} />
+        </div>
         <h2>
           {h.White ?? 'White'} vs {h.Black ?? 'Black'}
         </h2>
@@ -193,7 +203,7 @@ export function Replay({ game, pgn, username, meta, orientation: initialOrientat
             .join(' · ')}
         </p>
         {retrying && (
-          <RetryPanel retry={retry} next={nextMoment} onNext={selectMoment} onBack={leaveRetry} />
+          <RetryPanel retry={retry} next={nextMoment} onNext={selectMoment} onBack={leaveRetry} settings={settings} />
         )}
         {review ? (
           <div className="review">
@@ -255,7 +265,12 @@ export function Replay({ game, pgn, username, meta, orientation: initialOrientat
             {error && <p className="error">{error}</p>}
           </div>
         )}
-        {review && side && <KeyMoments review={review} side={side} onSelect={selectMoment} />}
+        {review && side && <KeyMoments
+            review={review}
+            side={side}
+            onSelect={selectMoment}
+            action={settings.hints === 'answer' ? 'See the answer' : 'Retry'}
+          />}
         <div className="moves" ref={movesRef}>
           {rows.map((r) => (
             <div className="move-row" key={r.n}>
