@@ -1,17 +1,9 @@
 // Runs Stockfish (WASM, single-threaded "lite" build) in a Web Worker and speaks UCI to it.
 // Single-threaded so it works on static hosts like GitHub Pages without special headers.
 
-export interface EngineEval {
-  /** Centipawns from White's point of view (undefined when a mate is found). */
-  cp?: number
-  /** Moves to mate from White's point of view: positive = White mates. */
-  mate?: number
-  /** Best move in UCI form, e.g. "e2e4". Empty when the game is over. */
-  bestMove: string
-  /** Principal variation in UCI moves. */
-  pv: string[]
-  depth: number
-}
+import { collectLines, type EngineEval, type LineCollector } from './uci'
+
+export type { EngineEval }
 
 const ENGINE_URL = `${import.meta.env.BASE_URL}stockfish/stockfish-19-lite-single.js`
 
@@ -51,44 +43,38 @@ export class Engine {
     })
   }
 
-  /** Evaluate a position (FEN) to the given depth. Calls are queued, one search at a time. */
-  evaluate(fen: string, depth: number): Promise<EngineEval> {
-    const run = async (): Promise<EngineEval> => {
+  /**
+   * One search of `fen` to `depth` with `multipv` lines. Calls are queued, one search at a time. MultiPV is set before
+   * every search because the option sticks in the engine: a 3-line search must not leak into the next 1-line one.
+   */
+  private search(fen: string, depth: number, multipv: number): Promise<LineCollector> {
+    const run = async (): Promise<LineCollector> => {
       await this.ready
-      const whiteToMove = fen.split(' ')[1] === 'w'
-      const sign = whiteToMove ? 1 : -1
-      let result: EngineEval = { bestMove: '', pv: [], depth: 0 }
-      const bestLine = await this.waitFor(
+      const lines = collectLines(fen)
+      await this.waitFor(
         'bestmove',
         () => {
+          this.send(`setoption name MultiPV value ${multipv}`)
           this.send(`position fen ${fen}`)
           this.send(`go depth ${depth}`)
         },
-        (line) => {
-          if (!line.startsWith('info') || !line.includes(' score ')) return
-          // Only the main line (multipv 1); ignore bound-only updates.
-          if (/ multipv (?!1 )/.test(line) || / (lower|upper)bound/.test(line)) return
-          const d = Number(line.match(/ depth (\d+)/)?.[1] ?? 0)
-          const cp = line.match(/ score cp (-?\d+)/)
-          const mate = line.match(/ score mate (-?\d+)/)
-          const pv = line.match(/ pv (.+)$/)?.[1].trim().split(/\s+/) ?? []
-          result = {
-            cp: cp ? sign * Number(cp[1]) : undefined,
-            mate: mate ? sign * Number(mate[1]) : undefined,
-            bestMove: pv[0] ?? result.bestMove,
-            pv,
-            depth: d,
-          }
-        },
+        (line) => lines.push(line),
       )
-      const best = bestLine.split(/\s+/)[1]
-      if (best && best !== '(none)') result.bestMove = best
-      else result.bestMove = ''
-      return result
+      return lines
     }
     const p = this.queue.then(run, run)
     this.queue = p.catch(() => undefined)
     return p
+  }
+
+  /** Evaluate a position (FEN) to the given depth: the engine's best line. */
+  async evaluate(fen: string, depth: number): Promise<EngineEval> {
+    return (await this.search(fen, depth, 1)).main()
+  }
+
+  /** The engine's `multipv` best lines for a position, best first. Empty when the game is over. */
+  async evaluateLines(fen: string, depth: number, multipv: number): Promise<EngineEval[]> {
+    return (await this.search(fen, depth, multipv)).lines()
   }
 
   terminate() {

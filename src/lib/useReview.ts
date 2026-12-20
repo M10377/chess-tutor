@@ -1,11 +1,15 @@
 import { Chess } from 'chess.js'
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Engine, type EngineEval } from './engine'
-import type { ParsedGame } from './game'
+import { userColor, type ParsedGame } from './game'
+import { keyMoments, keyMomentSide } from './keyMoments'
 import { buildReview, type GameReview } from './review'
-import { gameKey, loadEvals, recordReview, saveEvals } from './store'
+import { gameKey, loadEvals, loadLines, recordReview, saveEvals, saveLines } from './store'
 
 export const REVIEW_DEPTH = 16
+/** Extra engine lines for key positions: depth and number of lines. */
+export const LINES_DEPTH = 16
+export const LINES_MULTIPV = 3
 
 let shared: Engine | null = null
 /** One engine (one Web Worker) for the whole app; its searches are queued. */
@@ -61,6 +65,11 @@ export function useReview(game: ParsedGame, pgn: string, username: string, meta?
   const [review, setReview] = useState<GameReview | null>(() => cachedReview(game))
   const [progress, setProgress] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const key = useMemo(() => gameKey(game), [game])
+  const [lines, setLines] = useState<Record<number, EngineEval[]>>(() => loadLines(key, LINES_DEPTH))
+  // The latest lines and the positions being searched, read by requestLines without waiting for a render.
+  const linesRef = useRef(lines)
+  const pending = useRef(new Set<number>())
 
   const start = useCallback(async () => {
     setError(null)
@@ -74,5 +83,37 @@ export function useReview(game: ParsedGame, pgn: string, username: string, meta?
     }
   }, [game, pgn, username, meta])
 
-  return { review, progress, error, start }
+  /** Compute (once) the engine's best lines for the position game.fens[positionIndex]; results land in `lines`. */
+  const requestLines = useCallback(
+    (positionIndex: number) => {
+      const fen = game.fens[positionIndex]
+      if (fen === undefined || linesRef.current[positionIndex] || pending.current.has(positionIndex)) return
+      pending.current.add(positionIndex)
+      getEngine()
+        .evaluateLines(fen, LINES_DEPTH, LINES_MULTIPV)
+        .then((found) => {
+          linesRef.current = { ...linesRef.current, [positionIndex]: found }
+          saveLines(key, LINES_DEPTH, linesRef.current)
+          setLines(linesRef.current)
+        })
+        // Extra lines are a bonus: a failed search leaves the review as it is (the main pass reports engine errors),
+        // and the position can be asked for again.
+        .catch(() => undefined)
+        .finally(() => pending.current.delete(positionIndex))
+    },
+    [game, key],
+  )
+
+  const color = userColor(game.headers, username)
+  const side = color === 'white' ? 'w' : color === 'black' ? 'b' : null
+  useEffect(() => {
+    if (!review) return
+    // Only the positions before the key mistakes are searched without being asked: a 3-line search costs about four
+    // single-line ones, so doing every position would slow the review down a lot. They run after the review is shown,
+    // queued behind any search already running.
+    const { color: who } = keyMomentSide(review, side)
+    for (const m of keyMoments(review, who)) if (m.primary) requestLines(m.ply - 1)
+  }, [review, side, requestLines])
+
+  return { review, progress, error, start, lines, requestLines }
 }
