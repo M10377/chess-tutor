@@ -1,17 +1,13 @@
 import { Chess } from 'chess.js'
 import { useMemo, useState } from 'react'
 import { Chessboard } from 'react-chessboard'
-import { winPercent, whiteCp } from '../lib/review'
+import { CHECK_DEPTH, judgeEval } from '../lib/retry'
 import { listPuzzles, savePuzzles, schedule, type Puzzle } from '../lib/store'
 import { puzzleQuestion } from '../lib/tutor'
 import { getEngine } from '../lib/useReview'
 import { AskClaude } from './AskClaude'
 
 type Status = 'solving' | 'checking' | 'correct' | 'wrong' | 'revealed'
-
-/** A move is accepted if it's the engine's choice or keeps nearly the same winning chances. */
-const TOLERANCE = 4
-const CHECK_DEPTH = 14
 
 function dueQueue(all: Puzzle[], includeNotDue: boolean): Puzzle[] {
   const now = Date.now()
@@ -84,11 +80,9 @@ export function Puzzles() {
     getEngine()
       .evaluate(fenAfter, CHECK_DEPTH)
       .then((e) => {
-        const sign = puzzle.color === 'w' ? 1 : -1
         const finished = !e.bestMove
         const mateDelivered = finished && chess.isCheckmate()
-        const win = mateDelivered ? 100 : finished ? 50 : winPercent(sign * whiteCp(e))
-        if (win >= puzzle.bestWin - TOLERANCE) {
+        if (judgeEval(e, puzzle.color, puzzle.bestWin, { finished, mateDelivered })) {
           succeed(puzzle, `Correct! ${move.san} works too (the engine's first choice was ${puzzle.bestSan}).`)
         } else {
           fail(puzzle, `${move.san} isn't it. Try again, or show the answer.`)
