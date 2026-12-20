@@ -4,10 +4,12 @@ import { Chessboard } from 'react-chessboard'
 import { userColor, type ParsedGame } from '../lib/game'
 import { formatEval, type MoveLabel } from '../lib/review'
 import { REVIEW_DEPTH, uciToSan, useReview } from '../lib/useReview'
+import { keyMomentSide, type KeyMoment } from '../lib/keyMoments'
 import { gameSummaryQuestion, moveQuestion } from '../lib/tutor'
 import { AskClaude } from './AskClaude'
 import { EvalBar } from './EvalBar'
 import { EvalGraph } from './EvalGraph'
+import { KeyMoments } from './KeyMoments'
 
 const PLURAL = { inaccuracy: 'Inaccuracies', mistake: 'Mistakes', miss: 'Misses', blunder: 'Blunders' } as const
 const SYMBOL: Partial<Record<MoveLabel, string>> = { inaccuracy: '?!', mistake: '?', miss: '\u2717', blunder: '??' }
@@ -39,6 +41,16 @@ export function Replay({ game, pgn, username, meta, orientation: initialOrientat
   const { review, progress, error, start } = useReview(game, pgn, username, meta)
 
   const go = useCallback((p: number) => setPly(Math.max(0, Math.min(last, p))), [last])
+  const userSide = userColor(game.headers, username)?.[0] as 'w' | 'b' | undefined
+  const side = useMemo(() => (review ? keyMomentSide(review, userSide ?? null) : null), [review, userSide])
+  // A key moment is studied from the mover's seat, in the position they had to find a move in.
+  const selectMoment = useCallback(
+    (m: KeyMoment) => {
+      go(m.ply - 1)
+      setOrientation(m.color === 'w' ? 'white' : 'black')
+    },
+    [go],
+  )
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -198,7 +210,7 @@ export function Replay({ game, pgn, username, meta, orientation: initialOrientat
               )}
               <AskClaude
                 label="Ask Claude to coach this game"
-                prompt={() => gameSummaryQuestion(game, pgn, review, userColor(game.headers, username)?.[0] as 'w' | 'b' | undefined ?? null)}
+                prompt={() => gameSummaryQuestion(game, pgn, review, userSide ?? null)}
               />
             </div>
           </div>
@@ -215,6 +227,7 @@ export function Replay({ game, pgn, username, meta, orientation: initialOrientat
             {error && <p className="error">{error}</p>}
           </div>
         )}
+        {review && side && <KeyMoments review={review} side={side} onSelect={selectMoment} />}
         <div className="moves" ref={movesRef}>
           {rows.map((r) => (
             <div className="move-row" key={r.n}>

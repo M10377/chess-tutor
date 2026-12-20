@@ -155,3 +155,16 @@ strong.best { color: var(--best); }
 .openings th, .openings td { padding: 5px 8px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }
 .openings th:first-child, .openings td:first-child { text-align: left; white-space: normal; }
 .openings th:nth-child(2), .openings td:nth-child(2) { text-align: left; }
+
+/* First slice: key moments panel */
+.key-moments { margin: 12px 0 4px; }
+.key-moments h3 { margin: 0 0 6px; font-size: 1rem; }
+.key-moments p { margin: 0 0 6px; }
+.key-moment-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.key-moment {
+  flex: 1 1 140px; min-width: 0; max-width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  text-align: left; padding: 8px 10px; border-radius: 8px;
+}
+.key-moment:hover { background: var(--active); }
+.km-move { font-weight: 600; }
+.km-retry { color: var(--accent); font-weight: 600; font-size: 0.9rem; margin-top: 2px; }
