@@ -1,5 +1,6 @@
 // The side-column half of retry mode (T-5). Its state and the board options come from lib/useRetry.ts.
 
+import type { Ref } from 'react'
 import type { KeyMoment } from '../lib/keyMoments'
 import type { Settings } from '../lib/settings'
 import { isSolving, type RetryController } from '../lib/useRetry'
@@ -15,10 +16,12 @@ interface PanelProps {
   settings: Settings
   /** The chat handoff for this moment: 'hint' while it is being solved, 'explain' on the explanation card. */
   ask: (mode: 'explain' | 'hint') => string
+  /** The panel's section, for scrolling it into view. */
+  ref?: Ref<HTMLElement>
 }
 
 /** The side-column half of retry mode: prompt, verdict, hints and buttons. */
-export function RetryPanel({ retry, next, onNext, onBack, settings, ask }: PanelProps) {
+export function RetryPanel({ retry, next, onNext, onBack, settings, ask, ref }: PanelProps) {
   const { moment, state, ready, coached, skipped } = retry
   if (!moment) return null
   const solving = isSolving(state)
@@ -26,7 +29,7 @@ export function RetryPanel({ retry, next, onNext, onBack, settings, ask }: Panel
   const side = moment.color === 'w' ? 'White' : 'Black'
 
   return (
-    <section className="retry">
+    <section className="retry" ref={ref}>
       <h3>
         {skipped ? 'Key moment' : 'Retry'} {Math.ceil(moment.ply / 2)}{moment.color === 'w' ? '.' : '...'} ({side} to move)
       </h3>

@@ -37,6 +37,12 @@ async function openSettings(page: Page) {
   await expect(page.locator('.settings-panel')).toBeVisible()
 }
 
+/** The panel floats over the page: close it before using what it may cover. */
+async function closeSettings(page: Page) {
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.settings-panel')).toHaveCount(0)
+}
+
 async function bxd1Puzzle(page: Page) {
   return page.evaluate(() => {
     const list = JSON.parse(localStorage.getItem('chess-tutor:puzzles') ?? '[]') as { id: string; attempts: number }[]
@@ -84,6 +90,7 @@ for (const [name, viewport] of [
       const deep = await cardText(page).innerText()
       expect(deep).toContain('Better is dxe5')
       if (phone) await noOverflow(page)
+      await closeSettings(page)
 
       // The main line: the board starts in the position before the move, and each step plays the next move.
       const line = page.locator('.explain-line .line-move')
@@ -112,6 +119,7 @@ for (const [name, viewport] of [
       // 'Show answer right away': a card goes straight to the answer and the explanation.
       await openSettings(page)
       await page.getByRole('radio', { name: 'Show answer right away' }).check()
+      await closeSettings(page)
       await page.locator('.key-moments button.key-moment').nth(1).click()
       await expect(card(page)).toBeVisible({ timeout: 30_000 })
       await expect(page.locator('.retry')).not.toContainText('Find something better')
@@ -127,6 +135,7 @@ for (const [name, viewport] of [
       await openSettings(page)
       await expect(page.getByRole('radio', { name: 'Deep' })).toBeChecked()
       await expect(page.getByRole('radio', { name: 'Show answer right away' })).toBeChecked()
+      await closeSettings(page)
       await page.locator('.key-moments button.key-moment').nth(0).click()
       await expect(card(page)).toBeVisible({ timeout: 30_000 })
       await expect(cardText(page)).toHaveText(deep)
@@ -145,6 +154,7 @@ test.describe('desktop, 1280x800', () => {
     await openG1(page, true)
     await openSettings(page)
     await page.getByRole('radio', { name: 'Show answer right away' }).check()
+    await closeSettings(page)
     const before = await bxd1Puzzle(page)
     expect(before, 'G1 has a puzzle for 5...Bxd1').not.toBeNull()
     await page.locator('.key-moments button.key-moment').nth(0).click()
@@ -154,7 +164,9 @@ test.describe('desktop, 1280x800', () => {
     await expect(page.locator('[data-square="g4"] [data-piece="bB"]')).toHaveCount(1)
     expect(await bxd1Puzzle(page), 'the puzzle is unchanged').toEqual(before)
 
+    await openSettings(page)
     await page.getByRole('radio', { name: 'No hints' }).check()
+    await closeSettings(page)
     await page.locator('.key-moments button.key-moment').nth(0).click()
     const panel = page.locator('.retry')
     await expect(panel).toContainText('Find something better')
@@ -168,6 +180,7 @@ test.describe('desktop, 1280x800', () => {
     await expect(panel.getByRole('button', { name: 'Hint', exact: true })).toHaveCount(0)
     // Switching back to 'Hints first' brings the button back in the same retry.
     await panel.getByRole('button', { name: 'Try again' }).click()
+    await openSettings(page)
     await page.getByRole('radio', { name: 'Hints first' }).check()
     await expect(panel.getByRole('button', { name: 'Hint', exact: true })).toBeVisible()
 

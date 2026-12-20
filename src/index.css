@@ -181,9 +181,13 @@ strong.best { color: var(--best); }
 .settings { position: relative; display: flex; flex-direction: column; align-items: flex-end; }
 .gear { padding: 2px 8px; font-size: 1.1rem; line-height: 1.4; }
 .gear[aria-expanded='true'] { background: var(--active); }
+/* A popover anchored under the gear's right edge: it covers the page instead of pushing it down. */
 .settings-panel {
-  margin-top: 6px; padding: 8px 10px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
-  display: flex; flex-wrap: wrap; gap: 8px 16px; max-width: 100%;
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 10;
+  width: max-content; max-width: calc(100vw - 32px);
+  padding: 8px 10px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+  display: flex; flex-wrap: wrap; gap: 8px 16px;
 }
 .settings-panel fieldset { border: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .settings-panel legend { font-weight: 600; font-size: 0.9rem; padding: 0; margin-bottom: 4px; }
@@ -193,3 +197,43 @@ strong.best { color: var(--best); }
 .line-move { padding: 2px 6px; border-color: transparent; }
 .line-move.active { background: var(--active); font-weight: 600; }
 .explain-step { align-self: center; }
+
+/* Phone layout (640px and narrower). Desktop is unchanged. */
+@media (max-width: 640px) {
+  /* The title and the three tabs fit on one line at 390px. */
+  .tabs { flex-wrap: nowrap; gap: 0; }
+  .tabs .brand { font-size: 1.05rem; margin-right: 4px; white-space: nowrap; }
+  .tabs button { padding: 6px 8px; white-space: nowrap; }
+
+  /* During a retry the board sticks to the top of the screen, so the moves and hints the panel offers are seen on
+     the board they act on. board-col steps out of the way (display: contents) so the sticky block can stay up for
+     the whole page, while the move-navigation row scrolls away under it. The names make room: the panel says
+     whose move it is. */
+  .replay.retrying { row-gap: 0; }
+  .replay.retrying .board-col { display: contents; }
+  .replay.retrying .board-sticky {
+    position: sticky; top: 0; z-index: 5; flex: 1 1 100%; background: var(--bg); padding: 4px 0;
+  }
+  .replay.retrying .board-sticky .player { display: none; }
+  .replay.retrying .controls { flex: 1 1 100%; margin: 4px 0 24px; }
+
+  /* Key moments come straight after the title and result (and the retry panel, when one is open). */
+  .side-col { display: flex; flex-direction: column; }
+  .side-col > * { order: 3; }
+  .side-col > .side-top, .side-col > h2, .side-col > .game-meta { order: 0; }
+  .side-col > .retry { order: 1; }
+  .side-col > .key-moments { order: 2; }
+
+  /* In the explanation card the step buttons come before the list of moves, close to the board. */
+  .explain-card { display: flex; flex-direction: column; }
+  .explain-card .explain-text { order: -2; }
+  .explain-card .explain-steps { order: -1; margin-top: 0; }
+}
+
+/* Touch targets of at least 44x44 on a phone or a touch screen. */
+@media (max-width: 640px), (pointer: coarse) {
+  .retry button, .explain-card button, .gear, .key-moment, .controls button, .tabs button {
+    min-height: 44px; min-width: 44px;
+  }
+  .gear { line-height: 1; }
+}

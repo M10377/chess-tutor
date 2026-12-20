@@ -1,6 +1,7 @@
 // The gear on the review page (T-6): explanation depth and hint mode. A change is saved and applied at once.
+// The panel floats over the page, anchored to the gear, so opening it moves nothing on the page.
 
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { Depth, HintMode, Settings } from '../lib/settings'
 
 const DEPTH_LABEL: Record<Depth, string> = { short: 'Short', normal: 'Normal', deep: 'Deep' }
@@ -18,9 +19,37 @@ interface Props {
 export function SettingsButton({ settings, onChange }: Props) {
   const [open, setOpen] = useState(false)
   const id = useId()
+  const box = useRef<HTMLDivElement | null>(null)
+  const gear = useRef<HTMLButtonElement | null>(null)
+
+  useEffect(() => {
+    if (!open) return
+    // preventScroll: on a phone the gear may sit under the sticky board, and closing must not jump the page.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      setOpen(false)
+      gear.current?.focus({ preventScroll: true })
+    }
+    // A click or tap elsewhere closes the panel and still does what it was meant to. On click, not pointerdown, so
+    // focus has already moved: when it went to a control it stays there, otherwise it comes back to the gear.
+    const onClick = (e: MouseEvent) => {
+      if (box.current?.contains(e.target as Node)) return
+      setOpen(false)
+      const focused = document.activeElement
+      if (!focused || focused === document.body) gear.current?.focus({ preventScroll: true })
+    }
+    document.addEventListener('keydown', onKey)
+    document.addEventListener('click', onClick)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('click', onClick)
+    }
+  }, [open])
+
   return (
-    <div className="settings">
+    <div className="settings" ref={box}>
       <button
+        ref={gear}
         className="gear"
         aria-label="Settings"
         aria-expanded={open}
@@ -31,7 +60,7 @@ export function SettingsButton({ settings, onChange }: Props) {
         ⚙
       </button>
       {open && (
-        <div className="settings-panel" id={id}>
+        <div className="settings-panel" id={id} role="group" aria-label="Settings">
           <fieldset>
             <legend>Explanation depth</legend>
             {(Object.keys(DEPTH_LABEL) as Depth[]).map((d) => (

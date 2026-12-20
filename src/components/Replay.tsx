@@ -8,6 +8,7 @@ import { keyMoments, keyMomentSide, type KeyMoment } from '../lib/keyMoments'
 import { gameKey } from '../lib/store'
 import { loadSettings, saveSettings, type Settings } from '../lib/settings'
 import { isSolving, useRetry } from '../lib/useRetry'
+import { useNarrow } from '../lib/useNarrow'
 import { gameSummaryQuestion, moveHandoff } from '../lib/tutor'
 import { AskClaude } from './AskClaude'
 import { EvalBar } from './EvalBar'
@@ -18,6 +19,12 @@ import { SettingsButton } from './Settings'
 
 const PLURAL = { inaccuracy: 'Inaccuracies', mistake: 'Mistakes', miss: 'Misses', blunder: 'Blunders' } as const
 const SYMBOL: Partial<Record<MoveLabel, string>> = { inaccuracy: '?!', mistake: '?', miss: '\u2717', blunder: '??' }
+// On a phone the default 13px coordinates sit on the pieces of the edge squares. Smaller and in the top corners, the
+// emptiest part of a square (pieces are widest at their base), they clear them; the file letter moves up from the
+// bottom right corner, where every piece's base reaches.
+const NARROW_ALPHA = { fontSize: '9px', lineHeight: 1, top: 1, bottom: 'auto', right: 2 }
+const NARROW_NUMERIC = { fontSize: '9px', lineHeight: 1, top: 1, left: 2 }
+
 const LABEL_TEXT: Record<MoveLabel, string> = {
   best: 'Best move',
   good: 'Good move',
@@ -80,6 +87,17 @@ export function Replay({ game, pgn, username, meta, orientation: initialOrientat
   // The chat handoff for move `p`, with the cached lines of the position before it when the background pass has them.
   const handoff = (p: number, mode: 'explain' | 'hint') =>
     review ? moveHandoff(game, review, p, lines[p - 1], { depth: settings.depth, mode }) : ''
+  const narrow = useNarrow()
+  const stickyRef = useRef<HTMLDivElement | null>(null)
+  const panelRef = useRef<HTMLElement | null>(null)
+  const momentPly = retry.moment?.ply
+  // On a phone the board sticks to the top during a retry; bring the panel up under it, so the board and the
+  // buttons that act on it are on screen together.
+  useEffect(() => {
+    if (!narrow || momentPly === undefined || !panelRef.current || !stickyRef.current) return
+    const top = panelRef.current.getBoundingClientRect().top + window.scrollY
+    window.scrollTo({ top: Math.max(0, top - stickyRef.current.offsetHeight - 8) })
+  }, [narrow, momentPly])
   const nextMoment = retry.moment ? moments[moments.findIndex((m) => m.ply === retry.moment?.ply) + 1] : undefined
 
   useEffect(() => {
@@ -163,27 +181,30 @@ export function Replay({ game, pgn, username, meta, orientation: initialOrientat
   })
 
   return (
-    <div className="replay">
+    <div className={`replay${retrying ? ' retrying' : ''}`}>
       <div className="board-col">
-        <div className="player">{player(top)}</div>
-        <div className="board-row">
-        {review && <EvalBar evaluation={evalNow} orientation={orientation} />}
-        <div className="board">
-          <Chessboard
-            options={{
-              position: game.fens[ply],
-              boardOrientation: orientation,
-              allowDragging: false,
-              squareStyles,
-              arrows,
-              allowDrawingArrows: false,
-              animationDurationInMs: 150,
-              ...retry.boardOptions,
-            }}
-          />
+        <div className="board-sticky" ref={stickyRef}>
+          <div className="player">{player(top)}</div>
+          <div className="board-row">
+            {review && <EvalBar evaluation={evalNow} orientation={orientation} />}
+            <div className="board">
+              <Chessboard
+                options={{
+                  position: game.fens[ply],
+                  boardOrientation: orientation,
+                  allowDragging: false,
+                  squareStyles,
+                  arrows,
+                  allowDrawingArrows: false,
+                  animationDurationInMs: 150,
+                  ...(narrow && { alphaNotationStyle: NARROW_ALPHA, numericNotationStyle: NARROW_NUMERIC }),
+                  ...retry.boardOptions,
+                }}
+              />
+            </div>
+          </div>
+          <div className="player">{player(bottom)}</div>
         </div>
-        </div>
-        <div className="player">{player(bottom)}</div>
         <div className="controls">
           <button onClick={() => go(0)} aria-label="Start">⏮</button>
           <button onClick={() => go(ply - 1)} aria-label="Previous move">◀</button>
@@ -200,13 +221,14 @@ export function Replay({ game, pgn, username, meta, orientation: initialOrientat
         <h2>
           {h.White ?? 'White'} vs {h.Black ?? 'Black'}
         </h2>
-        <p className="muted small">
+        <p className="muted small game-meta">
           {[h.Result, h.Termination, h.Date?.includes('?') ? undefined : h.Date?.replaceAll('.', '-'), h.ECOUrl?.split('/').pop()?.replaceAll('-', ' ')]
             .filter(Boolean)
             .join(' · ')}
         </p>
         {retrying && (
           <RetryPanel
+            ref={panelRef}
             retry={retry}
             next={nextMoment}
             onNext={selectMoment}
