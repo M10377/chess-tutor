@@ -20,7 +20,7 @@ export interface Stats {
   avgAccuracy: number
   recentAccuracy: number | null
   earlierAccuracy: number | null
-  perGame: { inaccuracy: number; mistake: number; blunder: number }
+  perGame: { inaccuracy: number; mistake: number; miss: number; blunder: number }
   phase: Record<GamePhase, number>
   openings: OpeningRow[]
   tips: string[]
@@ -43,6 +43,8 @@ export function computeStats(all: GameSummary[]): Stats | null {
   const perGame = {
     inaccuracy: avg(games.map((g) => g.counts[g.userColor!].inaccuracy)),
     mistake: avg(games.map((g) => g.counts[g.userColor!].mistake)),
+    // Summaries saved before the Miss label existed have no miss count.
+    miss: avg(games.map((g) => g.counts[g.userColor!].miss ?? 0)),
     blunder: avg(games.map((g) => g.counts[g.userColor!].blunder)),
   }
 
@@ -112,7 +114,7 @@ export function studyPlanQuestion(s: Stats): string {
     `I'm an improving chess player. Here are my stats from ${s.games.length} games reviewed with Stockfish. Please give me a focused 2-week study plan (about 30 minutes a day) based on them.`,
     '',
     `Results: ${s.win} wins, ${s.draw} draws, ${s.loss} losses. Average accuracy ${s.avgAccuracy.toFixed(1)}% (last games: ${me.slice(-10).map((a) => a.toFixed(0)).join(', ')}).`,
-    `Per game: ${s.perGame.inaccuracy.toFixed(1)} inaccuracies, ${s.perGame.mistake.toFixed(1)} mistakes, ${s.perGame.blunder.toFixed(1)} blunders.`,
+    `Per game: ${s.perGame.inaccuracy.toFixed(1)} inaccuracies, ${s.perGame.mistake.toFixed(1)} mistakes, ${s.perGame.miss.toFixed(1)} misses (a winning chance or a mate not taken), ${s.perGame.blunder.toFixed(1)} blunders.`,
     `Errors per game by phase: opening ${s.phase.opening.toFixed(1)}, middlegame ${s.phase.middlegame.toFixed(1)}, endgame ${s.phase.endgame.toFixed(1)}.`,
     'Openings (as color: games, W-D-L, accuracy):',
     ...s.openings.slice(0, 8).map((o) => `- ${o.name} as ${o.color === 'w' ? 'White' : 'Black'}: ${o.games}, ${o.win}-${o.draw}-${o.loss}, ${o.accuracy.toFixed(0)}%`),

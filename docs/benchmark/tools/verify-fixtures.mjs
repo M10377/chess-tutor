@@ -122,7 +122,7 @@ for (const g of fx.games) {
   const parsed = { headers, moves, fens }
   const userColor = headers.Black === 'InternalGuess' ? 'b' : 'w'
   // Same filter as recordReview in src/lib/store.ts
-  const puzzles = review.moves.filter((m) => m.color === userColor && m.bestUci && (m.label === 'mistake' || m.label === 'blunder') && m.winBefore >= 15)
+  const puzzles = review.moves.filter((m) => m.color === userColor && m.bestUci && (m.label === 'mistake' || m.label === 'miss' || m.label === 'blunder') && m.winBefore >= 15)
   const worst = review.moves.filter((m) => m.color === userColor).sort((a, b) => (b.winBefore - b.winAfter) - (a.winBefore - a.winAfter))[0]
   const prompts = {
     moveQuestionChars: moveQuestion(parsed, g.pgn, review, worst.ply).length,

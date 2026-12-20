@@ -3,7 +3,7 @@
 
 import type { EngineEval } from './engine'
 import type { ParsedGame } from './game'
-import type { GameReview, MoveLabel } from './review'
+import { HOPELESS_WIN, type GameReview, type MoveLabel } from './review'
 
 const NS = 'chess-tutor:'
 
@@ -68,7 +68,7 @@ export interface GameSummary {
   timeClass: string | null
   accuracy: { w: number; b: number }
   counts: { w: Record<MoveLabel, number>; b: Record<MoveLabel, number> }
-  /** The user's inaccuracies + mistakes + blunders split by game phase. */
+  /** The user's inaccuracies + mistakes + misses + blunders split by game phase. */
   errorsByPhase: Record<GamePhase, number>
   plies: number
 }
@@ -172,7 +172,7 @@ export function recordReview(
   const errorsByPhase: Record<GamePhase, number> = { opening: 0, middlegame: 0, endgame: 0 }
   for (const m of review.moves) {
     if (m.color !== userColor) continue
-    if (m.label === 'inaccuracy' || m.label === 'mistake' || m.label === 'blunder')
+    if (m.label === 'inaccuracy' || m.label === 'mistake' || m.label === 'miss' || m.label === 'blunder')
       errorsByPhase[phaseOf(m.ply, game.fens[m.ply])]++
   }
   const date = h.UTCDate ?? h.Date
@@ -202,9 +202,9 @@ export function recordReview(
   const fresh: Puzzle[] = []
   for (const m of review.moves) {
     if (m.color !== userColor || !m.bestUci || !m.bestSan) continue
-    if (m.label !== 'mistake' && m.label !== 'blunder') continue
+    if (m.label !== 'mistake' && m.label !== 'miss' && m.label !== 'blunder') continue
     // Skip positions that were already hopeless; there's little to learn there.
-    if (m.winBefore < 15) continue
+    if (m.winBefore < HOPELESS_WIN) continue
     const id = `${key}:${m.ply}`
     if (have.has(id)) continue
     fresh.push({

@@ -9,13 +9,14 @@ import { AskClaude } from './AskClaude'
 import { EvalBar } from './EvalBar'
 import { EvalGraph } from './EvalGraph'
 
-const PLURAL = { inaccuracy: 'Inaccuracies', mistake: 'Mistakes', blunder: 'Blunders' } as const
-const SYMBOL: Partial<Record<MoveLabel, string>> = { inaccuracy: '?!', mistake: '?', blunder: '??' }
+const PLURAL = { inaccuracy: 'Inaccuracies', mistake: 'Mistakes', miss: 'Misses', blunder: 'Blunders' } as const
+const SYMBOL: Partial<Record<MoveLabel, string>> = { inaccuracy: '?!', mistake: '?', miss: '\u2717', blunder: '??' }
 const LABEL_TEXT: Record<MoveLabel, string> = {
   best: 'Best move',
   good: 'Good move',
   inaccuracy: 'Inaccuracy',
   mistake: 'Mistake',
+  miss: 'Miss',
   blunder: 'Blunder',
 }
 
@@ -164,7 +165,7 @@ export function Replay({ game, pgn, username, meta, orientation: initialOrientat
               </thead>
               <tbody>
                 <tr><td>Accuracy</td><td className="acc">{review.accuracy.w.toFixed(1)}</td><td className="acc">{review.accuracy.b.toFixed(1)}</td></tr>
-                {(['inaccuracy', 'mistake', 'blunder'] as const).map((l) => (
+                {(['inaccuracy', 'mistake', 'miss', 'blunder'] as const).map((l) => (
                   <tr key={l}>
                     <td><span className={`sym ${l}`}>{SYMBOL[l]}</span> {PLURAL[l]}</td>
                     <td>{review.counts.w[l]}</td>
