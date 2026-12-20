@@ -1,7 +1,9 @@
 // The side-column half of retry mode (T-5). Its state and the board options come from lib/useRetry.ts.
 
 import type { KeyMoment } from '../lib/keyMoments'
+import type { Settings } from '../lib/settings'
 import { isSolving, type RetryController } from '../lib/useRetry'
+import { ExplainCard } from './ExplainCard'
 
 interface PanelProps {
   retry: RetryController
@@ -9,11 +11,12 @@ interface PanelProps {
   next?: KeyMoment
   onNext: (m: KeyMoment) => void
   onBack: () => void
+  settings: Settings
 }
 
 /** The side-column half of retry mode: prompt, verdict, hints and buttons. */
-export function RetryPanel({ retry, next, onNext, onBack }: PanelProps) {
-  const { moment, state, ready, coached } = retry
+export function RetryPanel({ retry, next, onNext, onBack, settings }: PanelProps) {
+  const { moment, state, ready, coached, skipped } = retry
   if (!moment) return null
   const solving = isSolving(state)
   const done = state.status === 'correct' || state.status === 'revealed'
@@ -22,16 +25,24 @@ export function RetryPanel({ retry, next, onNext, onBack }: PanelProps) {
   return (
     <section className="retry">
       <h3>
-        Retry {Math.ceil(moment.ply / 2)}{moment.color === 'w' ? '.' : '...'} ({side} to move)
+        {skipped ? 'Key moment' : 'Retry'} {Math.ceil(moment.ply / 2)}{moment.color === 'w' ? '.' : '...'} ({side} to move)
       </h3>
-      <p>You played <b>{moment.san}</b> here. Find something better.</p>
+      <p>
+        You played <b>{moment.san}</b> here.{!skipped && ' Find something better.'}
+      </p>
       {!ready ? (
         <p className="muted">Analyzing this position...</p>
       ) : (
         <>
           {state.message && <p className={`puzzle-msg ${state.status}`}>{state.message}</p>}
-          {state.status === 'correct' && coached && <p>{coached.explanation.short}</p>}
-          {state.status === 'revealed' && coached && <p>{coached.explanation.normal}</p>}
+          {done && coached && (
+            <ExplainCard
+              text={coached.explanation[settings.depth]}
+              line={retry.mainLine}
+              step={retry.lineStep}
+              onStep={retry.setLineStep}
+            />
+          )}
           {state.hintLevel > 0 && coached && (
             <ol className="retry-hints">
               {coached.hints.slice(0, state.hintLevel).map((h) => (
@@ -43,7 +54,9 @@ export function RetryPanel({ retry, next, onNext, onBack }: PanelProps) {
             {state.status === 'wrong' && <button onClick={retry.tryAgain}>Try again</button>}
             {solving && state.status !== 'checking' && (
               <>
-                <button onClick={retry.hint} disabled={state.hintLevel >= 3 || !coached}>Hint</button>
+                {settings.hints !== 'none' && (
+                  <button onClick={retry.hint} disabled={state.hintLevel >= 3 || !coached}>Hint</button>
+                )}
                 <button onClick={retry.reveal}>Show answer</button>
               </>
             )}

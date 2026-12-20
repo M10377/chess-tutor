@@ -14,10 +14,12 @@ interface Props {
   review: GameReview
   side: { color: 'w' | 'b'; guessed: boolean }
   onSelect: (moment: KeyMoment) => void
+  /** What a card does: retry the move, or (with 'Show answer right away') show the answer. */
+  action?: string
 }
 
 /** The player's few worst moves as cards. A card never names the better move: finding it is the exercise. */
-export function KeyMoments({ review, side, onSelect }: Props) {
+export function KeyMoments({ review, side, onSelect, action = 'Retry' }: Props) {
   const moments = useMemo(() => keyMoments(review, side.color), [review, side.color])
   const name = SIDE[side.color]
 
@@ -43,7 +45,7 @@ export function KeyMoments({ review, side, onSelect }: Props) {
               </span>
               <strong className={m.label}>{SEVERITY[m.label]}</strong>
               <span className="muted small">−{Math.round(m.lost)}% win chance</span>
-              <span className="km-retry">Retry</span>
+              <span className="km-retry">{action}</span>
             </button>
           ))}
         </div>

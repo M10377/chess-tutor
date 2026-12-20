@@ -47,6 +47,10 @@ export function useRetry({ game, review, gameKey, lines, requestLines }: Options
   const [state, setState] = useState<RetryState>(initialRetry)
   const [fen, setFen] = useState('')
   const [selected, setSelected] = useState<string | null>(null)
+  // 'Show answer right away' (T-6): the moment opens revealed, and nothing is recorded on its puzzle.
+  const [skipped, setSkipped] = useState(false)
+  // How many moves of the main line the board shows on the explanation card; 0 is the position before the move.
+  const [lineStep, setLineStep] = useState(0)
   // Read by async engine callbacks, which must see the state of now, not of when the search started.
   const stateRef = useRef(state)
   const recorded = useRef(false)
@@ -77,17 +81,23 @@ export function useRetry({ game, review, gameKey, lines, requestLines }: Options
   )
 
   const begin = useCallback(
-    (m: KeyMoment) => {
+    (m: KeyMoment, showAnswer = false) => {
       session.current++
-      recorded.current = false
-      stateRef.current = initialRetry
-      setState(initialRetry)
+      // Marked as recorded up front when the answer is shown at once: no attempt was made, so the schedule stays.
+      recorded.current = showAnswer
+      const start: RetryState = showAnswer
+        ? { ...initialRetry, status: 'revealed', message: `The engine's best move here is ${review?.moves[m.ply - 1]?.bestSan ?? '?'}.` }
+        : initialRetry
+      stateRef.current = start
+      setState(start)
       setMoment(m)
+      setSkipped(showAnswer)
+      setLineStep(0)
       setFen(game.fens[m.ply - 1])
       setSelected(null)
       requestLines(m.ply - 1)
     },
-    [game, requestLines],
+    [game, review, requestLines],
   )
 
   const leave = useCallback(() => {
@@ -115,8 +125,18 @@ export function useRetry({ game, review, gameKey, lines, requestLines }: Options
     }
   }, [moment, move, positionLines, before, review, game, ply])
 
-  const solved = (san: string, how: string) =>
+  // The engine's main line from the position, as board moves, for the explanation card to step through.
+  const mainLine = useMemo(() => (moment && positionLines?.length ? lineMoves(before, positionLines[0].pv) : []), [
+    moment,
+    positionLines,
+    before,
+  ])
+
+  // After a solve with the line's own first move the card starts with that move on the board, as the learner left it.
+  const solved = (san: string, how: string, uci?: string) => {
+    setLineStep(uci && mainLine[0]?.uci === uci ? 1 : 0)
     dispatch({ type: 'judged', correct: true, message: `Correct! ${san} ${how}` })
+  }
 
   const tryMove = (from: string, to: string): boolean => {
     if (!moment || !move || !review || !ready || stateRef.current.status !== 'solving') return false
@@ -142,9 +162,9 @@ export function useRetry({ game, review, gameKey, lines, requestLines }: Options
       bestWin: move.winBefore,
     })
     if (verdict === 'best') {
-      solved(played.san, "is the engine's top move.")
+      solved(played.san, "is the engine's top move.", uci)
     } else if (verdict === 'tolerated') {
-      solved(played.san, 'keeps nearly all of your winning chances.')
+      solved(played.san, 'keeps nearly all of your winning chances.', uci)
     } else if (verdict === 'played') {
       // The game move was searched in the main pass: say what it allows without asking the engine again.
       dispatch({
@@ -163,7 +183,7 @@ export function useRetry({ game, review, gameKey, lines, requestLines }: Options
           const finished = !reply.bestMove
           const mateDelivered = finished && chess.isCheckmate()
           if (judgeEval(reply, moment.color, move.winBefore, { finished, mateDelivered })) {
-            solved(san, 'works too.')
+            solved(san, 'works too.', uci)
           } else {
             dispatch({ type: 'judged', correct: false, message: refutationText({ san, fenAfter, reply, moverColor: moment.color }) })
           }
@@ -189,6 +209,7 @@ export function useRetry({ game, review, gameKey, lines, requestLines }: Options
     dispatch({ type: 'reveal', message: `The answer was ${move?.bestSan ?? '?'}.` })
     setFen(before)
     setSelected(null)
+    setLineStep(0)
   }
 
   const onSquareClick = ({ square, piece }: { square: string; piece: { pieceType: string } | null }) => {
@@ -202,6 +223,24 @@ export function useRetry({ game, review, gameKey, lines, requestLines }: Options
   }
 
   const showArrow = !!moment && (state.hintLevel === 3 || state.status === 'revealed') && !!move?.bestUci
+  const done = state.status === 'correct' || state.status === 'revealed'
+  // Once the card is up, the board follows its main line: the position after `step` moves, with an arrow for the
+  // next move and the last one played marked like a move in the game.
+  const step = Math.min(lineStep, mainLine.length)
+  const onLine = done && mainLine.length > 0
+  const shown = mainLine[step - 1]
+  const next = mainLine[step]
+  const lineBoard = onLine
+    ? {
+        position: step === 0 ? before : shown.fen,
+        allowDragging: false,
+        onSquareClick: () => {},
+        squareStyles: shown
+          ? { [shown.from]: { background: 'rgba(255, 213, 0, 0.4)' }, [shown.to]: { background: 'rgba(255, 213, 0, 0.5)' } }
+          : {},
+        arrows: next ? [{ startSquare: next.from, endSquare: next.to, color: ARROW }] : [],
+      }
+    : null
   const boardOptions = moment
     ? {
         position: fen,
@@ -212,10 +251,50 @@ export function useRetry({ game, review, gameKey, lines, requestLines }: Options
         onSquareClick,
         squareStyles: selected ? { [selected]: { background: 'rgba(255, 213, 0, 0.5)' } } : {},
         arrows: showArrow && move?.bestUci ? [{ startSquare: move.bestUci.slice(0, 2), endSquare: move.bestUci.slice(2, 4), color: ARROW }] : [],
+        ...lineBoard,
       }
     : null
 
-  return { moment, state, begin, leave, boardOptions, ready, coached, tryAgain, reveal, hint: () => dispatch({ type: 'hint' }) }
+  return {
+    moment,
+    state,
+    skipped,
+    begin,
+    leave,
+    boardOptions,
+    ready,
+    coached,
+    tryAgain,
+    reveal,
+    hint: () => dispatch({ type: 'hint' }),
+    mainLine,
+    lineStep: step,
+    setLineStep: (n: number) => setLineStep(Math.max(0, Math.min(mainLine.length, n))),
+  }
 }
 
 export type RetryController = ReturnType<typeof useRetry>
+
+export interface LineMove {
+  san: string
+  uci: string
+  from: string
+  to: string
+  /** The position after this move. */
+  fen: string
+}
+
+/** An engine pv as moves on the board, stopping at the first move that is not legal (a stale or cut line). */
+export function lineMoves(fen: string, pv: string[]): LineMove[] {
+  const chess = new Chess(fen)
+  const out: LineMove[] = []
+  for (const uci of pv) {
+    try {
+      const m = chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] })
+      out.push({ san: m.san, uci: m.from + m.to + (m.promotion ?? ''), from: m.from, to: m.to, fen: chess.fen() })
+    } catch {
+      break
+    }
+  }
+  return out
+}
