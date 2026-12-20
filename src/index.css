@@ -168,3 +168,10 @@ strong.best { color: var(--best); }
 .key-moment:hover { background: var(--active); }
 .km-move { font-weight: 600; }
 .km-retry { color: var(--accent); font-weight: 600; font-size: 0.9rem; margin-top: 2px; }
+
+/* First slice: retry mode */
+.retry { margin: 8px 0 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; overflow-wrap: anywhere; }
+.retry h3 { margin: 0 0 6px; font-size: 1rem; }
+.retry p { margin: 0 0 8px; }
+.retry-hints { margin: 0 0 8px; padding-left: 1.4em; }
+.retry-hints li { margin-bottom: 4px; }
