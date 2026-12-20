@@ -33,6 +33,8 @@ interface Options {
   /** Cached engine lines by position index, and the way to ask for more (from useReview). */
   lines: Record<number, EngineEval[]>
   requestLines: (positionIndex: number) => void
+  /** Positions whose last search for lines failed (from useReview). */
+  lineErrors: Record<number, boolean>
 }
 
 /** Moves that still decide the outcome: while one is pending the learner has not finished this retry. */
@@ -42,7 +44,7 @@ export const isSolving = (s: RetryState) => s.status === 'solving' || s.status =
  * The state of one retry and what the review screen needs to show it: options for its board and the panel for its
  * side column. Not a component, because the board and the panel sit in different columns of the review layout.
  */
-export function useRetry({ game, review, gameKey, lines, requestLines }: Options) {
+export function useRetry({ game, review, gameKey, lines, requestLines, lineErrors }: Options) {
   const [moment, setMoment] = useState<KeyMoment | null>(null)
   const [state, setState] = useState<RetryState>(initialRetry)
   const [fen, setFen] = useState('')
@@ -62,6 +64,8 @@ export function useRetry({ game, review, gameKey, lines, requestLines }: Options
   const before = moment ? game.fens[ply - 1] : ''
   const positionLines = moment ? lines[ply - 1] : undefined
   const ready = !!positionLines?.length
+  // The search for this position's lines failed: the panel says so instead of waiting for ever.
+  const linesFailed = !!moment && !ready && !!lineErrors[ply - 1]
 
   const dispatch = useCallback(
     (a: RetryAction) => {
@@ -263,6 +267,10 @@ export function useRetry({ game, review, gameKey, lines, requestLines }: Options
     leave,
     boardOptions,
     ready,
+    linesFailed,
+    retryLines: () => {
+      if (moment) requestLines(moment.ply - 1)
+    },
     coached,
     tryAgain,
     reveal,

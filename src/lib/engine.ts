@@ -12,12 +12,25 @@ export class Engine {
   private ready: Promise<void>
   private listeners = new Set<(line: string) => void>()
   private queue: Promise<unknown> = Promise.resolve()
+  // Rejects whatever is waiting on the worker. Without it a worker that fails to load or crashes leaves every search
+  // waiting for ever.
+  private failures = new Set<(e: Error) => void>()
+  /** True once the worker has reported an error: its searches fail, and getEngine() starts a new engine. */
+  broken = false
 
   constructor(url = ENGINE_URL) {
     this.worker = new Worker(url)
     this.worker.onmessage = (e: MessageEvent) => {
       const line = String(e.data)
       for (const l of this.listeners) l(line)
+    }
+    this.worker.onerror = (e: ErrorEvent) => {
+      e.preventDefault()
+      this.broken = true
+      const err = new Error(`The engine stopped: ${e.message || 'worker error'}`)
+      for (const fail of this.failures) fail(err)
+      this.failures.clear()
+      this.listeners.clear()
     }
     this.ready = this.waitFor('uciok', () => this.send('uci'))
       .then(() => this.send('setoption name Hash value 32'))
@@ -30,15 +43,21 @@ export class Engine {
   }
 
   private waitFor(token: string, start: () => void, onLine?: (line: string) => void): Promise<string> {
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
+      if (this.broken) {
+        reject(new Error('The engine stopped.'))
+        return
+      }
       const l = (line: string) => {
         onLine?.(line)
         if (line.startsWith(token)) {
           this.listeners.delete(l)
+          this.failures.delete(reject)
           resolve(line)
         }
       }
       this.listeners.add(l)
+      this.failures.add(reject)
       start()
     })
   }

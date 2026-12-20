@@ -33,10 +33,26 @@ export function RetryPanel({ retry, next, onNext, onBack, settings, ask }: Panel
       <p>
         You played <b>{moment.san}</b> here.{!skipped && ' Find something better.'}
       </p>
-      {!ready ? (
+      {!ready && retry.linesFailed ? (
+        <>
+          <p className="line-error" role="alert">The engine could not analyze this position.</p>
+          <div className="row">
+            <button onClick={retry.retryLines}>Try again</button>
+            <button onClick={onBack}>Back to review</button>
+          </div>
+        </>
+      ) : !ready ? (
         <p className="muted">Analyzing this position...</p>
       ) : (
         <>
+          {/* Hints first, in the order they were revealed: they came before any verdict or answer below them. */}
+          {state.hintLevel > 0 && coached && (
+            <ol className="retry-hints">
+              {coached.hints.slice(0, state.hintLevel).map((h) => (
+                <li key={h}>{h}</li>
+              ))}
+            </ol>
+          )}
           {state.message && <p className={`puzzle-msg ${state.status}`}>{state.message}</p>}
           {done && coached && (
             <ExplainCard
@@ -47,13 +63,6 @@ export function RetryPanel({ retry, next, onNext, onBack, settings, ask }: Panel
             >
               <AskClaude prompt={() => ask('explain')} />
             </ExplainCard>
-          )}
-          {state.hintLevel > 0 && coached && (
-            <ol className="retry-hints">
-              {coached.hints.slice(0, state.hintLevel).map((h) => (
-                <li key={h}>{h}</li>
-              ))}
-            </ol>
           )}
           <div className="row">
             {state.status === 'wrong' && <button onClick={retry.tryAgain}>Try again</button>}
