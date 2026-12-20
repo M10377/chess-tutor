@@ -91,7 +91,7 @@ for (const [name, viewport] of [
       await expectNoSpoiler(page)
       await check(page, phone)
 
-      await panel.getByRole('button', { name: 'Hint' }).click()
+      await panel.getByRole('button', { name: 'Hint', exact: true }).click()
       const hints = panel.locator('.retry-hints li')
       await expect(hints).toHaveCount(1)
       const first = await hints.nth(0).innerText()
@@ -162,7 +162,7 @@ for (const [name, viewport] of [
       expect(await bxd1Puzzle(page)).toMatchObject({ box: 0, attempts: 1, solved: 0 })
       // A reveal is final: playing the answer now does not turn it into a solve.
       await expect(panel.getByRole('button', { name: 'Show answer' })).toHaveCount(0)
-      await expect(panel.getByRole('button', { name: 'Hint' })).toHaveCount(0)
+      await expect(panel.getByRole('button', { name: 'Hint', exact: true })).toHaveCount(0)
 
       // Navigation leaves retry mode.
       await page.getByRole('button', { name: 'Previous move' }).click()

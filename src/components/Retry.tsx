@@ -3,6 +3,7 @@
 import type { KeyMoment } from '../lib/keyMoments'
 import type { Settings } from '../lib/settings'
 import { isSolving, type RetryController } from '../lib/useRetry'
+import { AskClaude } from './AskClaude'
 import { ExplainCard } from './ExplainCard'
 
 interface PanelProps {
@@ -12,10 +13,12 @@ interface PanelProps {
   onNext: (m: KeyMoment) => void
   onBack: () => void
   settings: Settings
+  /** The chat handoff for this moment: 'hint' while it is being solved, 'explain' on the explanation card. */
+  ask: (mode: 'explain' | 'hint') => string
 }
 
 /** The side-column half of retry mode: prompt, verdict, hints and buttons. */
-export function RetryPanel({ retry, next, onNext, onBack, settings }: PanelProps) {
+export function RetryPanel({ retry, next, onNext, onBack, settings, ask }: PanelProps) {
   const { moment, state, ready, coached, skipped } = retry
   if (!moment) return null
   const solving = isSolving(state)
@@ -41,7 +44,9 @@ export function RetryPanel({ retry, next, onNext, onBack, settings }: PanelProps
               line={retry.mainLine}
               step={retry.lineStep}
               onStep={retry.setLineStep}
-            />
+            >
+              <AskClaude prompt={() => ask('explain')} />
+            </ExplainCard>
           )}
           {state.hintLevel > 0 && coached && (
             <ol className="retry-hints">
@@ -60,15 +65,21 @@ export function RetryPanel({ retry, next, onNext, onBack, settings }: PanelProps
                 <button onClick={retry.reveal}>Show answer</button>
               </>
             )}
-            {done && (
-              <>
-                <button onClick={onBack}>Back to review</button>
-                {next && (
-                  <button className="primary" onClick={() => onNext(next)}>Next key moment</button>
-                )}
-              </>
-            )}
           </div>
+          {/* 'No hints' means no hints from a chat either. */}
+          {solving && state.status !== 'checking' && settings.hints !== 'none' && (
+            <div className="row">
+              <AskClaude context="for a hint" prompt={() => ask('hint')} />
+            </div>
+          )}
+          {done && (
+            <div className="row">
+              <button onClick={onBack}>Back to review</button>
+              {next && (
+                <button className="primary" onClick={() => onNext(next)}>Next key moment</button>
+              )}
+            </div>
+          )}
           {solving && <p className="muted small">Drag a piece, or tap it and then tap where it should go.</p>}
         </>
       )}

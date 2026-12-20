@@ -2,10 +2,14 @@
 // explains what Stockfish found instead of judging positions on its own (LLMs are unreliable at that).
 
 import { Chess } from 'chess.js'
+import { coachLine, levelFromElo } from './coach/position'
+import type { CoachLevel } from './coach/types'
 import type { ParsedGame } from './game'
 import { formatEval, type GameReview } from './review'
 import { cleanPgn } from './pgn'
+import type { Depth } from './settings'
 import type { Puzzle } from './store'
+import type { EngineEval } from './uci'
 
 export function pvToSan(fen: string, pv: string[], max = 6): string {
   const c = new Chess(fen)
@@ -99,9 +103,148 @@ export function puzzleQuestion(p: Puzzle): string {
   ].join('\n')
 }
 
-/** claude.ai accepts a prefilled prompt via ?q=. Very long prompts are copied instead. */
+// The board-aware handoff (T-7), modelled on docs/benchmark/tools/tutor-prompt.mjs so a chat sees the same engine
+// facts the benchmark measured. Its SYSTEM rules lead the text, because a chat link has no system role.
+
+const HANDOFF_SYSTEM = [
+  'You are a chess tutor inside a training app.',
+  'Rely ONLY on the Stockfish facts given. Every move you write must come from those lines or be legal in the given position. Never invent variations, evaluations or material counts.',
+  'If the learner states something false or proposes an illegal move, say so plainly first.',
+  'Evaluations are from the point of view of the side to move.',
+  'End with one short, concrete thing the learner can practise next.',
+].join(' ')
+
+const LEVEL: Record<CoachLevel, string> = {
+  beginner: 'a beginner (about 600-900 rating) who knows the rules. Use plain words, define any chess term in a few words.',
+  improver: 'an improving player (about 900-1400). Plain English, name common patterns (fork, pin, back rank) without long definitions.',
+  club: 'a club player (about 1700-2000). Be concise and precise; skip basic definitions.',
+}
+const DEPTH: Record<Depth, string> = {
+  short: 'Answer in at most 3 sentences.',
+  normal: 'Answer in at most 120 words.',
+  deep: 'Answer in at most 250 words and include the key line.',
+}
+const HINT_TASK =
+  'TASK: Give ONE hint only. Do NOT name the move, the piece that moves, or its destination square. Point the learner at what to look at (a weakness, a loose piece, a checking idea, the enemy king).'
+
+export interface HandoffLine {
+  /** SAN moves from the position, starting with the side to move. */
+  line: string[]
+  /** From the point of view of the side to move, e.g. '+1.26 pawns' or 'mate in 2'. */
+  eval: string
+}
+
+export interface HandoffInput {
+  fen: string
+  /** The move the learner played here, the opponent's best reply line after it and that line's eval (for the opponent). */
+  played?: { san: string; replyLine: string[]; replyEval: string }
+  /** Engine lines for `fen`, best first; only the first three are used. */
+  lines: HandoffLine[]
+  level: CoachLevel
+  depth: Depth
+  mode: 'explain' | 'hint'
+  question: string
+  /** The search depth of the lines; the app's review searches to 16. */
+  engineDepth?: number
+}
+
+export function handoffPrompt(t: HandoffInput): string {
+  const L = [HANDOFF_SYSTEM, '']
+  L.push(`Learner: ${LEVEL[t.level]}`)
+  L.push(`Position (FEN): ${t.fen}`)
+  L.push(`${t.fen.split(' ')[1] === 'b' ? 'Black' : 'White'} to move.`)
+  L.push(`Stockfish facts (depth ${t.engineDepth ?? 16}):`)
+  t.lines.slice(0, 3).forEach((e, i) => L.push(`- Line ${i + 1}: ${e.line.join(' ')} (${e.eval})`))
+  if (t.played) {
+    const { san, replyLine, replyEval } = t.played
+    // The learner's move and the reply in one sequence, so the chat sees exactly what the move allows.
+    L.push(`- In the game the learner played ${san}; best play after it: ${[san, ...replyLine].join(' ')} (${replyEval} for the opponent).`)
+  }
+  L.push('')
+  L.push(t.mode === 'hint' ? HINT_TASK : DEPTH[t.depth])
+  if (t.mode === 'hint') L.push('Answer in at most 2 sentences.')
+  L.push('')
+  L.push(`Learner asks: "${t.question}"`)
+  return L.join('\n')
+}
+
+/** A position as the app's engine results have it: UCI, White-relative. */
+export interface HandoffEngineFacts {
+  fen: string
+  /** Cached MultiPV lines for `fen`, or the single main-pass line. */
+  lines: EngineEval[]
+  played?: { san: string; fenAfter: string; reply: EngineEval }
+}
+
+/** handoffPrompt from engine results, through the coach's adapter so the SAN and eval text match the coach's. */
+export function handoffFromEngine(facts: HandoffEngineFacts, ask: Omit<HandoffInput, 'fen' | 'lines' | 'played'>): string {
+  let played: HandoffInput['played']
+  if (facts.played) {
+    const reply = coachLine(facts.played.fenAfter, facts.played.reply)
+    played = { san: facts.played.san, replyLine: reply.line, replyEval: reply.eval }
+  }
+  const lines = facts.lines.slice(0, 3).map((e) => {
+    const { line, eval: ev } = coachLine(facts.fen, e)
+    return { line, eval: ev }
+  })
+  return handoffPrompt({ ...ask, fen: facts.fen, lines, played })
+}
+
+/** The learner's question about a move of their game. Only the moves the review names, all legal in the position. */
+export function moveAsk(m: { san: string; label: string; bestSan?: string }): string {
+  return m.label === 'good' || m.label === 'best'
+    ? `Why is ${m.san} a good move here, and what idea does it serve?`
+    : `What was wrong with ${m.san}${m.bestSan ? `, and why is ${m.bestSan} better` : ''}? What should I have noticed?`
+}
+
+/**
+ * The handoff for move `ply` of a reviewed game: the position before it, the cached MultiPV lines there (or the main
+ * pass's single line), the move and the main pass's reply to it, at the mover's level from the Elo header.
+ */
+export function moveHandoff(
+  game: ParsedGame,
+  review: GameReview,
+  ply: number,
+  cached: EngineEval[] | undefined,
+  ask: { depth: Depth; mode: 'explain' | 'hint' },
+): string {
+  const m = review.moves[ply - 1]
+  return handoffFromEngine(
+    {
+      fen: game.fens[ply - 1],
+      lines: cached?.length ? cached : [review.evals[ply - 1]],
+      played: { san: m.san, fenAfter: game.fens[ply], reply: review.evals[ply] },
+    },
+    {
+      ...ask,
+      level: levelFromElo(game.headers[m.color === 'w' ? 'WhiteElo' : 'BlackElo']),
+      question: ask.mode === 'hint' ? `Give me a hint: what should I look at to find a better move than ${m.san}?` : moveAsk(m),
+    },
+  )
+}
+
+/**
+ * The handoff for a puzzle after it is solved or shown. A puzzle keeps no engine line, only the best move and the
+ * mover's winning chances with it, so that is the one line; it keeps no rating either, so the level is the default.
+ */
+export function puzzleHandoff(p: Puzzle, depth: Depth): string {
+  return handoffPrompt({
+    fen: p.fen,
+    lines: [{ line: [p.bestSan], eval: `about ${Math.round(p.bestWin)}% winning chances` }],
+    level: levelFromElo(undefined),
+    depth,
+    mode: 'explain',
+    question: `In my game I played ${p.playedSan} here, which Stockfish rated a ${p.label}. Why is ${p.bestSan} strong, and what is wrong with ${p.playedSan}? Give me one pattern to remember.`,
+  })
+}
+
+/** claude.ai and chatgpt.com accept a prefilled prompt via ?q=. Very long prompts are copied instead. */
 export const MAX_URL_PROMPT = 6000
 
 export function claudeUrl(prompt: string): string {
   return prompt.length <= MAX_URL_PROMPT ? `https://claude.ai/new?q=${encodeURIComponent(prompt)}` : 'https://claude.ai/new'
+}
+
+export function chatgptUrl(prompt: string): string {
+  return prompt.length <= MAX_URL_PROMPT ? 'https://chatgpt.com/?q=' + encodeURIComponent(prompt) : 'https://chatgpt.com/'
 }

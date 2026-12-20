@@ -1,6 +1,7 @@
 // The explanation card (T-6): shown once a retry is solved or its answer is shown. The coach's words at the depth the
 // learner chose, and the engine's main line, which the board steps through.
 
+import type { ReactNode } from 'react'
 import type { LineMove } from '../lib/useRetry'
 
 interface Props {
@@ -9,9 +10,11 @@ interface Props {
   /** Moves of the line the board shows; 0 is the position before the move. */
   step: number
   onStep: (step: number) => void
+  /** Shown at the foot of the card: the chat handoff buttons. */
+  children?: ReactNode
 }
 
-export function ExplainCard({ text, line, step, onStep }: Props) {
+export function ExplainCard({ text, line, step, onStep, children }: Props) {
   return (
     <section className="explain-card">
       <p className="explain-text">{text}</p>
@@ -43,6 +46,7 @@ export function ExplainCard({ text, line, step, onStep }: Props) {
           </div>
         </>
       )}
+      {children && <div className="row">{children}</div>}
     </section>
   )
 }

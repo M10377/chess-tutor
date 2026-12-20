@@ -100,7 +100,7 @@ export function Progress({ onOpen }: { onOpen: (g: GameSummary) => void }) {
         <>
           <h3>What to work on</h3>
           <ul className="tips">{stats.tips.map((t) => <li key={t}>{t}</li>)}</ul>
-          <AskClaude label="Ask Claude for a study plan" prompt={() => studyPlanQuestion(stats)} />
+          <AskClaude context="for a study plan" prompt={() => studyPlanQuestion(stats)} />
         </>
       )}
 

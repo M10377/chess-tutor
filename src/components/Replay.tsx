@@ -8,7 +8,7 @@ import { keyMoments, keyMomentSide, type KeyMoment } from '../lib/keyMoments'
 import { gameKey } from '../lib/store'
 import { loadSettings, saveSettings, type Settings } from '../lib/settings'
 import { isSolving, useRetry } from '../lib/useRetry'
-import { gameSummaryQuestion, moveQuestion } from '../lib/tutor'
+import { gameSummaryQuestion, moveHandoff } from '../lib/tutor'
 import { AskClaude } from './AskClaude'
 import { EvalBar } from './EvalBar'
 import { EvalGraph } from './EvalGraph'
@@ -77,6 +77,9 @@ export function Replay({ game, pgn, username, meta, orientation: initialOrientat
     },
     [setPlyClamped, beginRetry, settings.hints],
   )
+  // The chat handoff for move `p`, with the cached lines of the position before it when the background pass has them.
+  const handoff = (p: number, mode: 'explain' | 'hint') =>
+    review ? moveHandoff(game, review, p, lines[p - 1], { depth: settings.depth, mode }) : ''
   const nextMoment = retry.moment ? moments[moments.findIndex((m) => m.ply === retry.moment?.ply) + 1] : undefined
 
   useEffect(() => {
@@ -203,7 +206,14 @@ export function Replay({ game, pgn, username, meta, orientation: initialOrientat
             .join(' · ')}
         </p>
         {retrying && (
-          <RetryPanel retry={retry} next={nextMoment} onNext={selectMoment} onBack={leaveRetry} settings={settings} />
+          <RetryPanel
+            retry={retry}
+            next={nextMoment}
+            onNext={selectMoment}
+            onBack={leaveRetry}
+            settings={settings}
+            ask={(mode) => (retry.moment ? handoff(retry.moment.ply, mode) : '')}
+          />
         )}
         {review ? (
           <div className="review">
@@ -242,15 +252,13 @@ export function Replay({ game, pgn, username, meta, orientation: initialOrientat
               )}
             </div>
             )}
-            <div className="row">
-              {moveReview && (
-                <AskClaude label="Ask Claude about this move" prompt={() => moveQuestion(game, pgn, review, ply)} />
-              )}
-              <AskClaude
-                label="Ask Claude to coach this game"
-                prompt={() => gameSummaryQuestion(game, pgn, review, userSide ?? null)}
-              />
-            </div>
+            {/* While a retry is being solved these prompts would name the answer; the retry panel offers a hint. */}
+            {!hideAnswer && (
+              <div className="row">
+                {moveReview && <AskClaude context="about this move" prompt={() => handoff(ply, 'explain')} />}
+                <AskClaude context="to coach this game" prompt={() => gameSummaryQuestion(game, pgn, review, userSide ?? null)} />
+              </div>
+            )}
           </div>
         ) : (
           <div className="review-start">
