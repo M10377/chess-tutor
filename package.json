@@ -11,7 +11,8 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "node --test --experimental-strip-types --import ./docs/benchmark/tools/ts-resolve.mjs src/lib/*.test.ts src/lib/coach/*.test.ts",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "eval:tutor": "node --experimental-strip-types --import ./docs/benchmark/tools/ts-resolve.mjs docs/benchmark/tools/eval-tutor.mjs"
   },
   "dependencies": {
     "chess.js": "^1.4.0",

@@ -9,6 +9,7 @@ A personal web app for reviewing your chess.com games: import, replay, engine re
 - [x] Phase 3: puzzles from your own mistakes (with spaced repetition and batch analysis of a month of games)
 - [x] Phase 4: AI tutor explanations ("Ask Claude" buttons that open Claude with the engine findings, using your own Claude plan)
 - [x] Phase 5: progress dashboard (accuracy over time, results, errors by game phase, openings, what to work on)
+- [x] First slice, "Learn from your key moments" (2026-12-20): after a review, your key moments; retry each on the board with hints you control; built-in explanations at the depth you choose, with no model; one click to continue in Claude or ChatGPT. Results: `docs/benchmark/results/after-first-slice.md`
 
 ## Use it
 
@@ -25,6 +26,7 @@ npm run dev
 
 `npm test` runs the unit tests.
 `npm run test:e2e` runs the headless browser tests.
+`npm run eval:tutor` re-checks the benchmark fixtures with Stockfish and runs the built-in coach on the 32 tutor tasks (offline, a few minutes; it fails if any check fails).
 
 Then open the link it prints (usually http://localhost:5173).
 
