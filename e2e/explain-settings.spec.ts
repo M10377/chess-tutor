@@ -116,7 +116,7 @@ for (const [name, viewport] of [
       await expect(card(page)).toBeVisible({ timeout: 30_000 })
       await expect(page.locator('.retry')).not.toContainText('Find something better')
       await expect(page.locator('.retry').getByRole('button', { name: 'Show answer' })).toHaveCount(0)
-      await expect(page.locator('.retry').getByRole('button', { name: 'Hint' })).toHaveCount(0)
+      await expect(page.locator('.retry').getByRole('button', { name: 'Hint', exact: true })).toHaveCount(0)
       expect((await cardText(page).innerText()).length).toBeGreaterThan(20)
       if (phone) await noOverflow(page)
 
@@ -160,16 +160,16 @@ test.describe('desktop, 1280x800', () => {
     await expect(panel).toContainText('Find something better')
     await expect(card(page)).toHaveCount(0)
     await expect(panel.getByRole('button', { name: 'Show answer' })).toBeVisible()
-    await expect(panel.getByRole('button', { name: 'Hint' })).toHaveCount(0)
+    await expect(panel.getByRole('button', { name: 'Hint', exact: true })).toHaveCount(0)
     // A wrong move: 'Try again' is offered, still with no Hint.
     await page.locator('[data-square="g4"]').click()
     await page.locator('[data-square="d1"]').click()
     await expect(panel.getByRole('button', { name: 'Try again' })).toBeVisible()
-    await expect(panel.getByRole('button', { name: 'Hint' })).toHaveCount(0)
+    await expect(panel.getByRole('button', { name: 'Hint', exact: true })).toHaveCount(0)
     // Switching back to 'Hints first' brings the button back in the same retry.
     await panel.getByRole('button', { name: 'Try again' }).click()
     await page.getByRole('radio', { name: 'Hints first' }).check()
-    await expect(panel.getByRole('button', { name: 'Hint' })).toBeVisible()
+    await expect(panel.getByRole('button', { name: 'Hint', exact: true })).toBeVisible()
 
     expect(guard.aborted, 'requests to outside hosts').toEqual([])
   })

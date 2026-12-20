@@ -3,7 +3,8 @@ import { useMemo, useState } from 'react'
 import { Chessboard } from 'react-chessboard'
 import { CHECK_DEPTH, judgeEval } from '../lib/retry'
 import { listPuzzles, savePuzzles, schedule, type Puzzle } from '../lib/store'
-import { puzzleQuestion } from '../lib/tutor'
+import { loadSettings } from '../lib/settings'
+import { puzzleHandoff } from '../lib/tutor'
 import { getEngine } from '../lib/useReview'
 import { AskClaude } from './AskClaude'
 
@@ -228,7 +229,7 @@ export function Puzzles() {
             <button className="primary" onClick={next}>{index + 1 < sessionIds!.length ? 'Next puzzle' : 'Finish'}</button>
           )}
           {(status === 'correct' || status === 'revealed') && (
-            <AskClaude label="Ask Claude why" prompt={() => puzzleQuestion(puzzle)} />
+            <AskClaude context="why" prompt={() => puzzleHandoff(puzzle, loadSettings().depth)} />
           )}
         </div>
         <p className="muted small">Drag a piece, or tap it and then tap where it should go.</p>
