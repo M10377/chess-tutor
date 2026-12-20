@@ -12,8 +12,12 @@ export const LINES_DEPTH = 16
 export const LINES_MULTIPV = 3
 
 let shared: Engine | null = null
-/** One engine (one Web Worker) for the whole app; its searches are queued. */
+/** One engine (one Web Worker) for the whole app; its searches are queued. One that has failed is replaced. */
 export function getEngine(): Engine {
+  if (shared?.broken) {
+    shared.terminate()
+    shared = null
+  }
   shared ??= new Engine()
   return shared
 }
@@ -70,6 +74,8 @@ export function useReview(game: ParsedGame, pgn: string, username: string, meta?
   // The latest lines and the positions being searched, read by requestLines without waiting for a render.
   const linesRef = useRef(lines)
   const pending = useRef(new Set<number>())
+  // Positions whose last search failed, so a screen waiting on their lines can say so and offer to ask again.
+  const [lineErrors, setLineErrors] = useState<Record<number, boolean>>({})
 
   const start = useCallback(async () => {
     setError(null)
@@ -89,6 +95,7 @@ export function useReview(game: ParsedGame, pgn: string, username: string, meta?
       const fen = game.fens[positionIndex]
       if (fen === undefined || linesRef.current[positionIndex] || pending.current.has(positionIndex)) return
       pending.current.add(positionIndex)
+      setLineErrors((e) => (e[positionIndex] ? { ...e, [positionIndex]: false } : e))
       getEngine()
         .evaluateLines(fen, LINES_DEPTH, LINES_MULTIPV)
         .then((found) => {
@@ -97,8 +104,11 @@ export function useReview(game: ParsedGame, pgn: string, username: string, meta?
           setLines(linesRef.current)
         })
         // Extra lines are a bonus: a failed search leaves the review as it is (the main pass reports engine errors),
-        // and the position can be asked for again.
-        .catch(() => undefined)
+        // and the position can be asked for again. The failure is kept for a retry that is waiting on these lines.
+        .catch((e) => {
+          console.warn('engine lines failed for this position', e)
+          setLineErrors((errs) => ({ ...errs, [positionIndex]: true }))
+        })
         .finally(() => pending.current.delete(positionIndex))
     },
     [game, key],
@@ -115,5 +125,5 @@ export function useReview(game: ParsedGame, pgn: string, username: string, meta?
     for (const m of keyMoments(review, who)) if (m.primary) requestLines(m.ply - 1)
   }, [review, side, requestLines])
 
-  return { review, progress, error, start, lines, requestLines }
+  return { review, progress, error, start, lines, requestLines, lineErrors }
 }
