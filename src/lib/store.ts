@@ -46,6 +46,18 @@ export function saveEvals(key: string, depth: number, evals: EngineEval[]) {
   )
 }
 
+/** Extra engine lines (MultiPV) by position index into game.fens; the position before a move at `ply` is ply - 1. */
+export function loadLines(key: string, depth: number): Record<number, EngineEval[]> {
+  return readJson<Record<number, EngineEval[]>>(`lines:d${depth}:${key}`, {})
+}
+
+export function saveLines(key: string, depth: number, lines: Record<number, EngineEval[]>) {
+  writeJson(
+    `lines:d${depth}:${key}`,
+    Object.fromEntries(Object.entries(lines).map(([i, ls]) => [i, ls.map((e) => ({ ...e, pv: e.pv.slice(0, 8) }))])),
+  )
+}
+
 // ---- Reviewed-game summaries (for the progress dashboard) -----------------
 
 export type GamePhase = 'opening' | 'middlegame' | 'endgame'

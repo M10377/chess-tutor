@@ -47,6 +47,17 @@ test.describe('desktop, 1280x800', () => {
   test('reviewing G1 flags 5...Bxd1 and turns it into a puzzle', async ({ page, guard }) => {
     await reviewG1ToBxd1(page)
 
+    // After the review, the app searches the position before each key mistake again with 3 lines, in the background
+    // (the only test of the Web Worker's MultiPV path). For G1 that is 5...Bxd1: position 9, best line 5...dxe5.
+    const linesFor9 = () =>
+      page.evaluate(() => {
+        const key = Object.keys(localStorage).find((k) => k.startsWith('chess-tutor:lines:d16:'))
+        const lines = key ? (JSON.parse(localStorage.getItem(key) ?? '{}') as Record<string, { bestMove: string }[]>) : {}
+        return lines['9']?.map((l) => l.bestMove) ?? null
+      })
+    await expect.poll(linesFor9, { timeout: 30_000 }).toHaveLength(3)
+    expect((await linesFor9())?.[0], 'best of the 3 lines before 5...Bxd1').toBe('d6e5')
+
     await page.locator('nav.tabs').getByRole('button', { name: 'Puzzles' }).click()
     await expect(page.locator('.puzzles-home')).toContainText('1 due now · 1 total')
 
