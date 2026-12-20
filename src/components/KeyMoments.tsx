@@ -16,10 +16,12 @@ interface Props {
   onSelect: (moment: KeyMoment) => void
   /** What a card does: retry the move, or (with 'Show answer right away') show the answer. */
   action?: string
+  /** The ply of the moment being retried, if any: its card is marked as the current one. */
+  activePly?: number
 }
 
 /** The player's few worst moves as cards. A card never names the better move: finding it is the exercise. */
-export function KeyMoments({ review, side, onSelect, action = 'Retry' }: Props) {
+export function KeyMoments({ review, side, onSelect, action = 'Retry', activePly }: Props) {
   const moments = useMemo(() => keyMoments(review, side.color), [review, side.color])
   const name = SIDE[side.color]
 
@@ -39,13 +41,18 @@ export function KeyMoments({ review, side, onSelect, action = 'Retry' }: Props) 
       ) : (
         <div className="key-moment-list">
           {moments.map((m) => (
-            <button key={m.ply} className="key-moment" onClick={() => onSelect(m)}>
+            <button
+              key={m.ply}
+              className="key-moment"
+              aria-current={m.ply === activePly ? 'true' : undefined}
+              onClick={() => onSelect(m)}
+            >
               <span className="km-move">
                 {Math.ceil(m.ply / 2)}{m.color === 'w' ? '.' : '...'} {m.san}
               </span>
               <strong className={m.label}>{SEVERITY[m.label]}</strong>
               <span className="muted small">−{Math.round(m.lost)}% win chance</span>
-              <span className="km-retry">{action}</span>
+              <span className="km-retry">{m.ply === activePly ? 'Open above' : action}</span>
             </button>
           ))}
         </div>

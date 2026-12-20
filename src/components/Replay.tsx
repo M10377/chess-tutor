@@ -50,14 +50,14 @@ export function Replay({ game, pgn, username, meta, orientation: initialOrientat
   const last = game.moves.length
   const activeRef = useRef<HTMLButtonElement | null>(null)
   const movesRef = useRef<HTMLDivElement | null>(null)
-  const { review, progress, error, start, lines, requestLines } = useReview(game, pgn, username, meta)
+  const { review, progress, error, start, lines, requestLines, lineErrors } = useReview(game, pgn, username, meta)
   const key = useMemo(() => gameKey(game), [game])
   const [settings, setSettings] = useState<Settings>(loadSettings)
   const changeSettings = useCallback((s: Settings) => {
     setSettings(s)
     saveSettings(s)
   }, [])
-  const retry = useRetry({ game, review, gameKey: key, lines, requestLines })
+  const retry = useRetry({ game, review, gameKey: key, lines, requestLines, lineErrors })
   const { leave: leaveRetry, begin: beginRetry } = retry
   const retrying = retry.moment !== null
   // While a move is still to be found, the verdict, the engine line and the arrow would give the answer away.
@@ -134,7 +134,9 @@ export function Replay({ game, pgn, username, meta, orientation: initialOrientat
 
   const lastMove = ply > 0 ? game.moves[ply - 1] : null
   const moveReview = review && ply > 0 ? review.moves[ply - 1] : null
-  const evalNow = review?.evals[ply]
+  // Where the three-line search has this position, its first line stands in for the main pass's: the explanation card
+  // shows that line, and one screen must not show two different engine lines for one position.
+  const evalNow = lines[ply]?.[0] ?? review?.evals[ply]
   const arrows = useMemo(
     () =>
       !hideAnswer && moveReview?.bestUci && moveReview.label !== 'good'
@@ -300,6 +302,7 @@ export function Replay({ game, pgn, username, meta, orientation: initialOrientat
             side={side}
             onSelect={selectMoment}
             action={settings.hints === 'answer' ? 'See the answer' : 'Retry'}
+            activePly={retry.moment?.ply}
           />}
         <div className="moves" ref={movesRef}>
           {rows.map((r) => (
@@ -323,7 +326,7 @@ export function Replay({ game, pgn, username, meta, orientation: initialOrientat
             </div>
           ))}
         </div>
-        <p className="muted small">Tip: use the ← and → keys to step through moves.</p>
+        <p className="muted small keys-tip">Tip: use the ← and → keys to step through moves.</p>
       </div>
     </div>
   )
