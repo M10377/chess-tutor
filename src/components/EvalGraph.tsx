@@ -6,6 +6,7 @@ const H = 120
 const DOT: Partial<Record<MoveLabel, string>> = {
   inaccuracy: 'var(--inaccuracy)',
   mistake: 'var(--mistake)',
+  miss: 'var(--miss)',
   blunder: 'var(--blunder)',
 }
 

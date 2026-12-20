@@ -167,7 +167,7 @@ export function Puzzles() {
         <h2>Puzzles from your games</h2>
         {all.length === 0 ? (
           <p className="muted">
-            No puzzles yet. Review some games (or use "Analyze all" on the Games tab) and every mistake or blunder you made
+            No puzzles yet. Review some games (or use "Analyze all" on the Games tab) and every mistake, miss or blunder you made
             becomes a puzzle here.
           </p>
         ) : (

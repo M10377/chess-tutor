@@ -64,7 +64,7 @@ export function gameSummaryQuestion(game: ParsedGame, pgn: string, review: GameR
   const me = userColor ?? 'w'
   const side = me === 'w' ? 'White' : 'Black'
   const errors = review.moves.filter(
-    (m) => m.color === me && (m.label === 'inaccuracy' || m.label === 'mistake' || m.label === 'blunder'),
+    (m) => m.color === me && (m.label === 'inaccuracy' || m.label === 'mistake' || m.label === 'miss' || m.label === 'blunder'),
   )
   const errorLines = errors.map(
     (m) =>
@@ -74,7 +74,9 @@ export function gameSummaryQuestion(game: ParsedGame, pgn: string, review: GameR
     `I'm ${level(game, me)} and I played ${side} in this game. Please act as my chess coach and review it.`,
     '',
     `Stockfish review: my accuracy ${review.accuracy[me].toFixed(1)}%, opponent ${review.accuracy[me === 'w' ? 'b' : 'w'].toFixed(1)}%.`,
-    errors.length ? 'My inaccuracies, mistakes and blunders:' : 'Stockfish found no inaccuracies, mistakes or blunders by me.',
+    errors.length
+      ? 'My inaccuracies, mistakes, misses and blunders (a miss is a winning chance or a mate I did not take):'
+      : 'Stockfish found no inaccuracies, mistakes, misses or blunders by me.',
     ...errorLines,
     '',
     'Please give me:',

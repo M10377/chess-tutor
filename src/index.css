@@ -76,7 +76,7 @@ input, textarea, select {
 .move.active { background: var(--active); font-weight: 600; }
 
 /* Phase 2: engine review */
-:root { --inaccuracy: #d4a017; --mistake: #e07b22; --blunder: #c8352b; --best: #3f8f4f; }
+:root { --inaccuracy: #d4a017; --mistake: #e07b22; --miss: #b5527a; --blunder: #c8352b; --best: #3f8f4f; }
 .board-row { display: flex; gap: 8px; align-items: stretch; }
 .board-row .board { flex: 1; min-width: 0; }
 .eval-bar {
@@ -102,6 +102,7 @@ button.primary { background: var(--accent); color: #fff; border-color: var(--acc
 .sym { font-weight: 700; }
 .sym.inaccuracy, .move.inaccuracy, strong.inaccuracy { color: var(--inaccuracy); }
 .sym.mistake, .move.mistake, strong.mistake { color: var(--mistake); }
+.sym.miss, .move.miss, strong.miss { color: var(--miss); }
 .sym.blunder, .move.blunder, strong.blunder { color: var(--blunder); }
 strong.best { color: var(--best); }
 .eval-graph { width: 100%; height: auto; display: block; border-radius: 4px; cursor: pointer; margin: 6px 0; }

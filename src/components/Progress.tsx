@@ -76,7 +76,7 @@ export function Progress({ onOpen }: { onOpen: (g: GameSummary) => void }) {
         </div>
         <div className="tile">
           <div className="big">{stats.perGame.blunder.toFixed(1)}</div>
-          <div className="muted small">blunders per game ({stats.perGame.mistake.toFixed(1)} mistakes)</div>
+          <div className="muted small">blunders per game ({stats.perGame.mistake.toFixed(1)} mistakes, {stats.perGame.miss.toFixed(1)} misses)</div>
         </div>
       </div>
 
@@ -94,7 +94,7 @@ export function Progress({ onOpen }: { onOpen: (g: GameSummary) => void }) {
           </div>
         ))}
       </div>
-      <p className="muted small">Inaccuracies, mistakes and blunders per game. Opening = first 10 moves; endgame = few pieces left.</p>
+      <p className="muted small">Inaccuracies, mistakes, misses and blunders per game. Opening = first 10 moves; endgame = few pieces left.</p>
 
       {stats.tips.length > 0 && (
         <>

@@ -8,10 +8,10 @@ interface FixtureGame {
   pgn: string
 }
 
-// G1 is the benchmark's Legal's-mate miniature with the user as Black. The verdict comes from the real engine, and
-// 5...Bxd1 is a Mistake only narrowly: an eval under +2.00 before the move (it is +2.27) would make it a Blunder.
-// It is still stable: a fresh worker searching the same positions to a fixed depth on one thread gives the same
-// evals on every run. A different Stockfish build may move it.
+// G1 is the benchmark's Legal's-mate miniature with the user as Black. The verdict comes from the real engine:
+// 5...Bxd1 allows Bxf7+ Ke7 Nd5#, a forced mate from a position Black was not lost in, so it is a Blunder whatever
+// the win-% lost (by that alone it is only a Mistake). The rest of the verdict is stable too: a fresh worker
+// searching the same positions to a fixed depth on one thread gives the same evals on every run.
 const fixtures = JSON.parse(
   readFileSync(new URL('../docs/benchmark/fixtures/fixtures.json', import.meta.url), 'utf8'),
 ) as { games: FixtureGame[] }
@@ -27,12 +27,16 @@ async function reviewG1ToBxd1(page: Page) {
   await page.getByRole('button', { name: 'Open game' }).click()
   await page.getByRole('button', { name: 'Analyze with Stockfish' }).click()
   await expect(page.locator('table.summary')).toBeVisible({ timeout: 60_000 })
+  // Columns: label, White, Black. Black's one error that counts is the blunder; nobody missed anything.
+  await expect(page.locator('table.summary tr', { hasText: 'Blunders' }).locator('td')).toHaveText([/Blunders/, '0', '1'])
+  await expect(page.locator('table.summary tr', { hasText: 'Mistakes' }).locator('td')).toHaveText([/Mistakes/, '0', '0'])
+  await expect(page.locator('table.summary tr', { hasText: 'Misses' }).locator('td')).toHaveText([/Misses/, '0', '0'])
 
   const next = page.getByRole('button', { name: 'Next move' })
   for (let ply = 1; ply <= 10; ply++) await next.click()
 
   const verdict = page.locator('.move-verdict')
-  await expect(verdict).toContainText('5... Bxd1: Mistake')
+  await expect(verdict).toContainText('5... Bxd1: Blunder')
   await expect(verdict).toContainText('best was dxe5')
   await expect(verdict).toContainText('Bxf7+ Ke7 Nd5#')
 }
