@@ -24,6 +24,7 @@ npm run dev
 ```
 
 `npm test` runs the unit tests.
+`npm run test:e2e` runs the headless browser tests.
 
 Then open the link it prints (usually http://localhost:5173).
 
