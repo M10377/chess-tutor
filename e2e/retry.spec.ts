@@ -109,6 +109,14 @@ for (const [name, viewport] of [
       await tap(page, 'd6', 'e5')
       await expect(panel.locator('.puzzle-msg.correct')).toContainText(BEST)
       await expect(hints).toHaveCount(1)
+      // The hint came before the answer, so it stays above the verdict and the explanation card.
+      await expect(panel.locator('.explain-card')).toBeVisible()
+      const hintFirst = await panel.evaluate((el) => {
+        const list = el.querySelector('.retry-hints')
+        const after = [el.querySelector('.puzzle-msg'), el.querySelector('.explain-card')]
+        return !!list && after.every((n) => !!n && !!(list.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING))
+      })
+      expect(hintFirst, 'the revealed hint is listed above the verdict and the explanation').toBe(true)
       await check(page, phone)
 
       // A wrong first move counts: back to box 0, one attempt, nothing solved.
@@ -159,6 +167,10 @@ for (const [name, viewport] of [
       await expect(panel).toContainText('The answer was dxe5.')
       await expect(panel).toContainText('Bxd1 Bxf7+ Ke7 Nd5#')
       await check(page, phone)
+      // One position, one engine line: the line under the graph starts as the card's main line does.
+      await expect(page.locator('.explain-line .line-move').first()).toBeVisible()
+      const cardLine = (await page.locator('.explain-line .line-move').allInnerTexts()).slice(0, 6).join(' ')
+      await expect(page.locator('.move-verdict')).toContainText(`engine line: ${cardLine}`)
       expect(await bxd1Puzzle(page)).toMatchObject({ box: 0, attempts: 1, solved: 0 })
       // A reveal is final: playing the answer now does not turn it into a solve.
       await expect(panel.getByRole('button', { name: 'Show answer' })).toHaveCount(0)

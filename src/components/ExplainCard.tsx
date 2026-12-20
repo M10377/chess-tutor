@@ -33,7 +33,7 @@ export function ExplainCard({ text, line, step, onStep, children }: Props) {
               </button>
             ))}
           </div>
-          <div className="row">
+          <div className="row explain-steps">
             <button onClick={() => onStep(step - 1)} disabled={step === 0} aria-label="Step back in the line">
               ◀
             </button>
