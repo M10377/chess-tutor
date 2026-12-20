@@ -4,12 +4,15 @@ import { Chessboard } from 'react-chessboard'
 import { userColor, type ParsedGame } from '../lib/game'
 import { formatEval, type MoveLabel } from '../lib/review'
 import { REVIEW_DEPTH, uciToSan, useReview } from '../lib/useReview'
-import { keyMomentSide, type KeyMoment } from '../lib/keyMoments'
+import { keyMoments, keyMomentSide, type KeyMoment } from '../lib/keyMoments'
+import { gameKey } from '../lib/store'
+import { isSolving, useRetry } from '../lib/useRetry'
 import { gameSummaryQuestion, moveQuestion } from '../lib/tutor'
 import { AskClaude } from './AskClaude'
 import { EvalBar } from './EvalBar'
 import { EvalGraph } from './EvalGraph'
 import { KeyMoments } from './KeyMoments'
+import { RetryPanel } from './Retry'
 
 const PLURAL = { inaccuracy: 'Inaccuracies', mistake: 'Mistakes', miss: 'Misses', blunder: 'Blunders' } as const
 const SYMBOL: Partial<Record<MoveLabel, string>> = { inaccuracy: '?!', mistake: '?', miss: '\u2717', blunder: '??' }
@@ -38,23 +41,42 @@ export function Replay({ game, pgn, username, meta, orientation: initialOrientat
   const last = game.moves.length
   const activeRef = useRef<HTMLButtonElement | null>(null)
   const movesRef = useRef<HTMLDivElement | null>(null)
-  const { review, progress, error, start } = useReview(game, pgn, username, meta)
+  const { review, progress, error, start, lines, requestLines } = useReview(game, pgn, username, meta)
+  const key = useMemo(() => gameKey(game), [game])
+  const retry = useRetry({ game, review, gameKey: key, lines, requestLines })
+  const { leave: leaveRetry, begin: beginRetry } = retry
+  const retrying = retry.moment !== null
+  // While a move is still to be found, the verdict, the engine line and the arrow would give the answer away.
+  const hideAnswer = retrying && isSolving(retry.state)
 
-  const go = useCallback((p: number) => setPly(Math.max(0, Math.min(last, p))), [last])
+  const setPlyClamped = useCallback((p: number) => setPly(Math.max(0, Math.min(last, p))), [last])
+  // Every way of moving through the game leaves retry mode: the board is the game's again.
+  const go = useCallback(
+    (p: number) => {
+      leaveRetry()
+      setPlyClamped(p)
+    },
+    [leaveRetry, setPlyClamped],
+  )
   const userSide = userColor(game.headers, username)?.[0] as 'w' | 'b' | undefined
   const side = useMemo(() => (review ? keyMomentSide(review, userSide ?? null) : null), [review, userSide])
-  // A key moment is studied from the mover's seat, in the position they had to find a move in.
+  const moments = useMemo(() => (review && side ? keyMoments(review, side.color) : []), [review, side])
+  // A key moment is retried from the mover's seat, in the position they had to find a move in.
   const selectMoment = useCallback(
     (m: KeyMoment) => {
-      go(m.ply - 1)
+      setPlyClamped(m.ply - 1)
       setOrientation(m.color === 'w' ? 'white' : 'black')
+      beginRetry(m)
     },
-    [go],
+    [setPlyClamped, beginRetry],
   )
+  const nextMoment = retry.moment ? moments[moments.findIndex((m) => m.ply === retry.moment?.ply) + 1] : undefined
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
+      // A stray key press must not throw away a retry that is still being solved.
+      if (hideAnswer) return
       if (e.key === 'ArrowLeft') go(ply - 1)
       else if (e.key === 'ArrowRight') go(ply + 1)
       else if (e.key === 'Home') go(0)
@@ -64,7 +86,7 @@ export function Replay({ game, pgn, username, meta, orientation: initialOrientat
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [ply, last, go])
+  }, [ply, last, go, hideAnswer])
 
   useEffect(() => {
     // Keep the current move visible by scrolling only the move list, never the page,
@@ -87,10 +109,10 @@ export function Replay({ game, pgn, username, meta, orientation: initialOrientat
   const evalNow = review?.evals[ply]
   const arrows = useMemo(
     () =>
-      moveReview?.bestUci && moveReview.label !== 'good'
+      !hideAnswer && moveReview?.bestUci && moveReview.label !== 'good'
         ? [{ startSquare: moveReview.bestUci.slice(0, 2), endSquare: moveReview.bestUci.slice(2, 4), color: 'rgba(40, 140, 60, 0.8)' }]
         : [],
-    [moveReview],
+    [moveReview, hideAnswer],
   )
   const bestLine = useMemo(() => {
     if (!evalNow?.pv.length) return ''
@@ -146,6 +168,7 @@ export function Replay({ game, pgn, username, meta, orientation: initialOrientat
               arrows,
               allowDrawingArrows: false,
               animationDurationInMs: 150,
+              ...retry.boardOptions,
             }}
           />
         </div>
@@ -169,6 +192,9 @@ export function Replay({ game, pgn, username, meta, orientation: initialOrientat
             .filter(Boolean)
             .join(' · ')}
         </p>
+        {retrying && (
+          <RetryPanel retry={retry} next={nextMoment} onNext={selectMoment} onBack={leaveRetry} />
+        )}
         {review ? (
           <div className="review">
             <table className="summary">
@@ -187,6 +213,7 @@ export function Replay({ game, pgn, username, meta, orientation: initialOrientat
               </tbody>
             </table>
             <EvalGraph review={review} ply={ply} onSelect={go} />
+            {!hideAnswer && (
             <div className="move-verdict">
               {moveReview ? (
                 <>
@@ -204,6 +231,7 @@ export function Replay({ game, pgn, username, meta, orientation: initialOrientat
                 </div>
               )}
             </div>
+            )}
             <div className="row">
               {moveReview && (
                 <AskClaude label="Ask Claude about this move" prompt={() => moveQuestion(game, pgn, review, ply)} />
